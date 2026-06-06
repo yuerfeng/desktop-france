@@ -67,6 +67,13 @@ public sealed partial class MainWindow : Window
             presenter.Maximize();
             LoggingService.Log("MainWindow: 窗口已最大化");
 
+            // 设置窗口图标
+            var icoPath = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "app.ico");
+            if (System.IO.File.Exists(icoPath))
+            {
+                appWindow.SetIcon(icoPath);
+            }
+
             // 窗口关闭事件
             appWindow.Closing += AppWindow_Closing;
 
