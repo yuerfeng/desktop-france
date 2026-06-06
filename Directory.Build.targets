@@ -1,9 +1,16 @@
 <Project>
   <!-- Workaround: Disable MRT Core packaging targets that require VS AppxPackage tools not available in .NET 10 SDK -->
   <Target Name="AddPriPayloadFilesToCopyToOutputDirectoryItems" />
-  <Target Name="CopyLocalFilesOutputGroup" />
   <Target Name="GetPackagingOutputs" />
   <Target Name="GetMrtPackagingOutputs" />
   <Target Name="_AddFilesFromPayloadToCopyLocalFilesOutputGroup" />
   <Target Name="_GetMrtCorePayload" />
+
+  <!-- 确保编译后的 XBF 文件被复制到发布目录 -->
+  <Target Name="EnsureXbfInPublishOutput" AfterTargets="Publish">
+    <ItemGroup>
+      <_XbfFiles Include="$(OutputPath)*.xbf" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_XbfFiles)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" Condition="'$(PublishDir)' != ''" />
+  </Target>
 </Project>

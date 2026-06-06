@@ -1,7 +1,8 @@
 ﻿# ============================================================================
 # DesktopFrance WinUI3 - 构建发布脚本
-# 功能：编译 self-contained 版本 → 调用 NSIS 生成安装包
+# 功能：编译框架依赖版本 → 调用 NSIS 生成安装包
 # 用法：.\build-release.ps1 [-Version "1.0.0"] [-SkipClean]
+# 注意：目标机器需安装 .NET 8 Desktop Runtime
 # ============================================================================
 
 param(
@@ -82,7 +83,10 @@ if (-not $SkipClean) {
     Write-Step "清理旧的构建产物..."
     if (Test-Path $PublishDir) { Remove-Item $PublishDir -Recurse -Force }
     if (Test-Path $DistDir)    { Remove-Item $DistDir    -Recurse -Force }
-    Write-OK "已清理 publish/ 和 dist/"
+    # 清理 bin/Release 中可能残留的 self-contained DLLs
+    $binRelease = Join-Path $ProjectRoot "bin\Release"
+    if (Test-Path $binRelease) { Remove-Item $binRelease -Recurse -Force }
+    Write-OK "已清理 publish/, dist/ 和 bin/Release/"
 }
 
 # Step 4: dotnet restore
@@ -91,14 +95,12 @@ dotnet restore $ProjectFile
 if ($LASTEXITCODE -ne 0) { Write-Fail "dotnet restore 失败 (exit=$LASTEXITCODE)" }
 Write-OK "还原完成"
 
-# Step 5: dotnet publish（self-contained, win-x64, 单文件关闭以保证兼容性）
-Write-Step "发布 self-contained 版本 (win-x64)..."
+# Step 5: dotnet publish（框架依赖，避免自包含运行时与 WinUI3 原生组件冲突）
+Write-Step "发布框架依赖版本 (win-x64)..."
 dotnet publish $ProjectFile `
     -c Release `
-    --self-contained true `
-    -r win-x64 `
+    --self-contained false `
     -o $PublishDir `
-    /p:PublishSingleFile=false `
     /p:DebugType=None `
     /p:DebugSymbols=false
 

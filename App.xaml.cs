@@ -14,7 +14,20 @@ public partial class App : Application
 
     public App()
     {
-        this.InitializeComponent();
+        // 提前启用日志，以捕获 App.InitializeComponent 可能的异常
+        LoggingService.SetLoggingEnabled(true);
+        
+        try
+        {
+            LoggingService.Log("App 构造函数: InitializeComponent 开始");
+            this.InitializeComponent();
+            LoggingService.Log("App 构造函数: InitializeComponent 完成");
+        }
+        catch (Exception ex)
+        {
+            LoggingService.LogError("App.InitializeComponent 异常", ex);
+            throw;
+        }
         
         // 全局异常捕获
         AppDomain.CurrentDomain.UnhandledException += (s, e) =>
@@ -34,6 +47,17 @@ public partial class App : Application
 
         LoggingService.SetLoggingEnabled(true);
         LoggingService.Log("App.OnLaunched 开始");
+        LoggingService.LogEnvironmentInfo();
+
+        // XAML 资源解析失败诊断
+        this.DebugSettings.BindingFailed += (s, e) =>
+        {
+            LoggingService.Log($"[XAML BindingFailed] {e.Message}");
+        };
+        this.DebugSettings.XamlResourceReferenceFailed += (s, e) =>
+        {
+            LoggingService.Log($"[XAML ResourceRefFailed] {e.Message}");
+        };
 
         try
         {

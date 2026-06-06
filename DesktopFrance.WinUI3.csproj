@@ -11,8 +11,6 @@
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <WindowsPackageType>None</WindowsPackageType>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <EnableMrtCore>false</EnableMrtCore>
-    <AppxGeneratePriEnabled>false</AppxGeneratePriEnabled>
   </PropertyGroup>
 
   <ItemGroup>

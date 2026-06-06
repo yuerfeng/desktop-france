@@ -54,6 +54,13 @@ public sealed partial class MainWindow : Window
     {
         try
         {
+            // 诊断: 检查 XBF 文件是否存在
+            var baseDir = AppContext.BaseDirectory;
+            var appXbf = System.IO.Path.Combine(baseDir, "App.xbf");
+            var mainXbf = System.IO.Path.Combine(baseDir, "MainWindow.xbf");
+            LoggingService.Log($"MainWindow: App.xbf exists={System.IO.File.Exists(appXbf)}, MainWindow.xbf exists={System.IO.File.Exists(mainXbf)}");
+            LoggingService.Log($"MainWindow: BaseDir={baseDir}");
+            
             LoggingService.Log("MainWindow: InitializeComponent 开始");
             this.InitializeComponent();
             LoggingService.Log("MainWindow: InitializeComponent 完成");
@@ -72,6 +79,21 @@ public sealed partial class MainWindow : Window
             if (System.IO.File.Exists(icoPath))
             {
                 appWindow.SetIcon(icoPath);
+            }
+
+            // 设置背景图片（通过文件路径加载，避免 ms-appx 依赖）
+            var bgPath = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "bg.jpg");
+            if (System.IO.File.Exists(bgPath))
+            {
+                var bitmap = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(bgPath));
+                var brush = new Microsoft.UI.Xaml.Media.ImageBrush
+                {
+                    ImageSource = bitmap,
+                    Stretch = Microsoft.UI.Xaml.Media.Stretch.UniformToFill,
+                    AlignmentX = Microsoft.UI.Xaml.Media.AlignmentX.Center,
+                    AlignmentY = Microsoft.UI.Xaml.Media.AlignmentY.Center
+                };
+                RootGrid.Background = brush;
             }
 
             // 窗口关闭事件
