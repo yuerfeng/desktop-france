@@ -1,0 +1,9 @@
+<Project>
+  <!-- Workaround: Disable MRT Core packaging targets that require VS AppxPackage tools not available in .NET 10 SDK -->
+  <Target Name="AddPriPayloadFilesToCopyToOutputDirectoryItems" />
+  <Target Name="CopyLocalFilesOutputGroup" />
+  <Target Name="GetPackagingOutputs" />
+  <Target Name="GetMrtPackagingOutputs" />
+  <Target Name="_AddFilesFromPayloadToCopyLocalFilesOutputGroup" />
+  <Target Name="_GetMrtCorePayload" />
+</Project>
