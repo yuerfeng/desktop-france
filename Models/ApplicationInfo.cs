@@ -21,7 +21,7 @@ namespace DesktopFrance.Models
     /// </summary>
     public class IconRawData
     {
-        public byte[] Pixels { get; set; }
+        public byte[] Pixels { get; set; } = Array.Empty<byte>();
         public int Width { get; set; }
         public int Height { get; set; }
     }
@@ -137,11 +137,11 @@ namespace DesktopFrance.Models
             public uint biClrImportant;
         }
 
-        private string _name;
-        private string _displayName;
-        private string _path;
-        private ImageSource _icon;
-        private string _iconPath;
+        private string _name = "";
+        private string _displayName = "";
+        private string _path = "";
+        private ImageSource? _icon;
+        private string _iconPath = "";
         private bool _isPinned;
 
         /// <summary>
@@ -186,13 +186,18 @@ namespace DesktopFrance.Models
         /// <summary>
         /// 应用程序图标
         /// </summary>
-        public ImageSource Icon
+        public ImageSource? Icon
         {
             get 
             {
                 if (_icon == null && !string.IsNullOrEmpty(_iconPath))
                 {
-                    _icon = ImageSourceCache.GetOrAdd(_iconPath, path => LoadIconFromFile(path));
+                    if (!ImageSourceCache.TryGetValue(_iconPath, out _icon))
+                    {
+                        _icon = LoadIconFromFile(_iconPath);
+                        if (_icon != null)
+                            ImageSourceCache.TryAdd(_iconPath, _icon);
+                    }
                 }
                 return _icon;
             }
@@ -259,9 +264,9 @@ namespace DesktopFrance.Models
             }
         }
 
-        public event PropertyChangedEventHandler PropertyChanged;
+        public event PropertyChangedEventHandler? PropertyChanged;
 
-        protected virtual void OnPropertyChanged([CallerMemberName] string propertyName = null)
+        protected virtual void OnPropertyChanged([CallerMemberName] string? propertyName = null)
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
@@ -269,13 +274,13 @@ namespace DesktopFrance.Models
         /// <summary>
         /// 判断两个ApplicationInfo对象是否相等
         /// </summary>
-        public bool Equals(ApplicationInfo other)
+        public bool Equals(ApplicationInfo? other)
         {
             if (other == null) return false;
             return string.Equals(_path, other._path, StringComparison.OrdinalIgnoreCase);
         }
         
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             return Equals(obj as ApplicationInfo);
         }
@@ -288,7 +293,7 @@ namespace DesktopFrance.Models
         /// <summary>
         /// 将 System.Drawing.Icon 转换为像素数据（可在后台线程调用）
         /// </summary>
-        private static IconRawData ExtractIconRawData(System.Drawing.Icon icon)
+        private static IconRawData? ExtractIconRawData(System.Drawing.Icon icon)
         {
             try
             {
@@ -320,7 +325,7 @@ namespace DesktopFrance.Models
         /// <summary>
         /// 将像素数据转换为 WinUI 3 ImageSource（必须在 UI 线程调用）
         /// </summary>
-        public static async Task<ImageSource> CreateImageSourceFromRawData(IconRawData rawData)
+        public static async Task<ImageSource?> CreateImageSourceFromRawData(IconRawData rawData)
         {
             try
             {
@@ -332,7 +337,7 @@ namespace DesktopFrance.Models
                 // 获取像素缓冲区
                 using (var stream = bitmap.PixelBuffer.AsStream())
                 {
-                    await stream.WriteAsync(rawData.Pixels, 0, rawData.Pixels.Length);
+                    await stream.WriteAsync(rawData.Pixels!, 0, rawData.Pixels!.Length);
                 }
                 
                 // 请求更新
@@ -351,20 +356,27 @@ namespace DesktopFrance.Models
         /// <summary>
         /// 在后台线程提取图标像素数据（使用 STA 线程，因为 SHGetFileInfo 需要）
         /// </summary>
-        public Task<IconRawData> ExtractIconDataAsync()
+        public Task<IconRawData?> ExtractIconDataAsync()
         {
             if (!string.IsNullOrEmpty(_iconPath) && RawIconCache.TryGetValue(_iconPath, out var cached))
-                return Task.FromResult(cached);
+                return Task.FromResult<IconRawData?>(cached);
 
             // SHGetFileInfo 需要 STA 线程
-            var tcs = new TaskCompletionSource<IconRawData>();
+            var tcs = new TaskCompletionSource<IconRawData?>();
             var thread = new Thread(() =>
             {
                 try
                 {
-                    var result = string.IsNullOrEmpty(_iconPath) 
-                        ? null 
-                        : RawIconCache.GetOrAdd(_iconPath, path => ExtractIconFromFile(path));
+                    IconRawData? result = null;
+                    if (!string.IsNullOrEmpty(_iconPath))
+                    {
+                        if (!RawIconCache.TryGetValue(_iconPath, out result))
+                        {
+                            result = ExtractIconFromFile(_iconPath);
+                            if (result != null)
+                                RawIconCache.TryAdd(_iconPath, result);
+                        }
+                    }
                     tcs.SetResult(result);
                 }
                 catch (Exception ex)
@@ -381,7 +393,7 @@ namespace DesktopFrance.Models
         /// <summary>
         /// 从文件提取图标像素数据（使用 WinRT API，避免 System.Drawing/GDI+）
         /// </summary>
-        private static IconRawData ExtractIconFromFile(string filePath)
+        private static IconRawData? ExtractIconFromFile(string filePath)
         {
             try
             {
@@ -428,7 +440,7 @@ namespace DesktopFrance.Models
         /// <summary>
         /// 从 HICON 句柄直接提取像素数据（纯 GDI，避免 System.Drawing.Icon 包装）
         /// </summary>
-        private static IconRawData ExtractPixelsFromHIcon(IntPtr hIcon)
+        private static IconRawData? ExtractPixelsFromHIcon(IntPtr hIcon)
         {
             // 获取图标信息
             var iconInfo = new ICONINFO();
@@ -493,11 +505,11 @@ namespace DesktopFrance.Models
         /// <summary>
         /// 同步获取 Icon（保留兼容）
         /// </summary>
-        private ImageSource LoadIconFromFile(string filePath)
+        private ImageSource? LoadIconFromFile(string filePath)
         {
             try
             {
-                if (ImageSourceCache.TryGetValue(filePath, out ImageSource cached))
+                if (ImageSourceCache.TryGetValue(filePath, out ImageSource? cached))
                     return cached;
 
                 var rawData = ExtractIconFromFile(filePath);
@@ -519,7 +531,7 @@ namespace DesktopFrance.Models
         /// <summary>
         /// 从快捷方式获取目标路径（静态版本，可在后台线程调用）
         /// </summary>
-        private static string GetTargetPathFromShortcutStatic(string shortcutPath)
+        private static string? GetTargetPathFromShortcutStatic(string shortcutPath)
         {
             try
             {
@@ -540,7 +552,7 @@ namespace DesktopFrance.Models
         /// <summary>
         /// 从快捷方式获取目标路径（实例方法，保留兼容）
         /// </summary>
-        private string GetTargetPathFromShortcut(string shortcutPath)
+        private string? GetTargetPathFromShortcut(string shortcutPath)
         {
             try
             {

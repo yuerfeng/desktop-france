@@ -55,7 +55,7 @@ namespace DesktopFrance.Services
         /// </summary>
         /// <param name="message">错误消息</param>
         /// <param name="exception">异常对象</param>
-        public static void LogError(string message, Exception exception = null)
+        public static void LogError(string message, Exception? exception = null)
         {
             // 如果日志未启用，则直接返回
             if (!_isLoggingEnabled)

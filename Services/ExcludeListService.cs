@@ -12,7 +12,7 @@ namespace DesktopFrance.Services
     public class ExcludeListService
     {
         private readonly string _excludeListPath;
-        private HashSet<string> _excludedApps;
+        private HashSet<string> _excludedApps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         public ExcludeListService()
         {
@@ -26,7 +26,7 @@ namespace DesktopFrance.Services
         /// </summary>
         private void LoadExcludeList()
         {
-            _excludedApps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            _excludedApps.Clear();
             
             if (File.Exists(_excludeListPath))
             {

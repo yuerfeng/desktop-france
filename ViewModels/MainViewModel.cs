@@ -19,9 +19,9 @@ namespace DesktopFrance.ViewModels
     /// </summary>
     public class MainViewModel : INotifyPropertyChanged
     {
-        private ObservableCollection<ApplicationInfo> _applications;
-        private ObservableCollection<ApplicationInfo> _displayedApplications;
-        private string _searchText;
+        private ObservableCollection<ApplicationInfo> _applications = new();
+        private ObservableCollection<ApplicationInfo> _displayedApplications = new();
+        private string _searchText = "";
         private int _currentPage = 0;
         private const int AppsPerPage = 70;
         private bool _isEditMode;
@@ -248,9 +248,9 @@ namespace DesktopFrance.ViewModels
                         // 更新应用程序列表顺序
                         for (int i = 0; i < orderedApps.Count; i++)
                         {
-                            if (i < Applications.Count)
+                            if (i < Applications.Count && orderedApps[i] != null)
                             {
-                                Applications.Move(Applications.IndexOf(orderedApps[i]), i);
+                                Applications.Move(Applications.IndexOf(orderedApps[i]!), i);
                             }
                         }
                     }
@@ -274,7 +274,7 @@ namespace DesktopFrance.ViewModels
                     var appPaths = Applications.Select(app => app.Path).ToList();
                     var json = JsonConvert.SerializeObject(appPaths, Formatting.Indented);
                     
-                    var directory = Path.GetDirectoryName(_appOrderFilePath);
+                    var directory = Path.GetDirectoryName(_appOrderFilePath)!;
                     if (!Directory.Exists(directory))
                     {
                         Directory.CreateDirectory(directory);
@@ -356,7 +356,7 @@ namespace DesktopFrance.ViewModels
             LoadingText = "正在加载图标...";
             
             // 获取 UI 线程的 DispatcherQueue
-            var dispatcherQueue = DispatcherHelper.DispatcherQueue;
+            var dispatcherQueue = DispatcherHelper.DispatcherQueue!;
 
             // 在后台线程加载图标
             await Task.Run(() =>
@@ -494,9 +494,9 @@ namespace DesktopFrance.ViewModels
             return _excludeListService.IsExcluded(app);
         }
 
-        public event PropertyChangedEventHandler PropertyChanged;
+        public event PropertyChangedEventHandler? PropertyChanged;
 
-        protected virtual void OnPropertyChanged([CallerMemberName] string propertyName = null)
+        protected virtual void OnPropertyChanged([CallerMemberName] string? propertyName = null)
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
@@ -519,9 +519,9 @@ namespace DesktopFrance.ViewModels
     public class RelayCommand : ICommand
     {
         private readonly Action<object> _execute;
-        private readonly Func<object, bool> _canExecute;
+        private readonly Func<object, bool>? _canExecute;
 
-        public RelayCommand(Action<object> execute, Func<object, bool> canExecute = null)
+        public RelayCommand(Action<object> execute, Func<object, bool>? canExecute = null)
         {
             _execute = execute ?? throw new ArgumentNullException(nameof(execute));
             _canExecute = canExecute;

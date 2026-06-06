@@ -29,7 +29,7 @@ namespace DesktopFrance.Services
             try
             {
                 LoggingService.Log("开始保存用户设置");
-                var settingsDir = Path.GetDirectoryName(_settingsFilePath);
+                var settingsDir = Path.GetDirectoryName(_settingsFilePath)!;
                 if (!Directory.Exists(settingsDir))
                 {
                     Directory.CreateDirectory(settingsDir);
@@ -64,7 +64,7 @@ namespace DesktopFrance.Services
                     var settings = JsonConvert.DeserializeObject<dynamic>(json);
 
                     _pinnedApps.Clear();
-                    if (settings.PinnedApps != null)
+                    if (settings?.PinnedApps != null)
                     {
                         foreach (var app in settings.PinnedApps)
                         {

@@ -200,7 +200,7 @@ public sealed partial class MainWindow : Window
         _taskbarIcon?.Dispose();
     }
 
-    private void ViewModel_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
+    private void ViewModel_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(MainViewModel.IsLoading))
         {

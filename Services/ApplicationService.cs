@@ -325,7 +325,7 @@ public class ApplicationService
         /// </summary>
         /// <param name="shortcutPath">快捷方式路径</param>
         /// <returns>应用程序信息</returns>
-        private ApplicationInfo GetApplicationInfoFromShortcut(string shortcutPath)
+        private ApplicationInfo? GetApplicationInfoFromShortcut(string shortcutPath)
         {
             try
             {
@@ -367,7 +367,7 @@ public class ApplicationService
         /// </summary>
         /// <param name="lnkFilePath">LNK文件路径</param>
         /// <returns>目标路径</returns>
-        private string ParseLnkFile(string lnkFilePath)
+        private string? ParseLnkFile(string lnkFilePath)
         {
             // 这是一个非常简化的实现
             // 在实际应用中，应该使用适当的库来解析LNK文件
@@ -401,7 +401,7 @@ public class ApplicationService
         /// </summary>
         /// <param name="appName">应用程序名称</param>
         /// <returns>可执行文件路径</returns>
-        private string FindExecutableByName(string appName)
+        private string? FindExecutableByName(string appName)
         {
             LoggingService.Log($"根据名称查找可执行文件: {appName}");
             // 常见的安装路径
