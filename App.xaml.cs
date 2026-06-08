@@ -80,7 +80,8 @@ public partial class App : Application
 
     public static void ExitApplication()
     {
-        _mainWindow?.Close();
+        // 由 MainWindow.ExitApplication() 处理实际退出逻辑
+        // 此方法保留以备其他地方调用
         Current.Exit();
     }
 }

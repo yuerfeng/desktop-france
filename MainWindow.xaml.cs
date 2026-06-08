@@ -17,9 +17,11 @@ public sealed partial class MainWindow : Window
 {
     private MainViewModel ViewModel { get; }
     private H.NotifyIcon.TaskbarIcon? _taskbarIcon;
+    private bool _isExiting = false;
     private ApplicationService _applicationService;
     private UserSettingsService _userSettingsService;
     private bool _isHotkeyRegistered = false;
+    private const int WM_CLOSE = 0x0010;
     private const int WM_HOTKEY = 0x0312;
     private const int HOTKEY_ID = 9000;
     private const int MOD_CONTROL = 0x0002;
@@ -109,6 +111,8 @@ public sealed partial class MainWindow : Window
             _userSettingsService.LoadSettings();
             LoggingService.Log("MainWindow: 服务初始化完成");
 
+            RootGrid.PointerPressed += RootGrid_PointerPressed;
+
             LoadApplications();
             LoggingService.Log("MainWindow: LoadApplications 完成");
             
@@ -153,6 +157,8 @@ public sealed partial class MainWindow : Window
     {
         try
         {
+            _taskbarIcon = TaskbarIcon;
+
             var icoPath = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Assets", "app.ico");
             if (!System.IO.File.Exists(icoPath))
             {
@@ -160,15 +166,51 @@ public sealed partial class MainWindow : Window
                 return;
             }
 
-            _taskbarIcon = new H.NotifyIcon.TaskbarIcon();
             _taskbarIcon.Icon = new System.Drawing.Icon(icoPath);
-            _taskbarIcon.ToolTipText = "桌面";
+
+            // 左键点击切换窗口可见性
             _taskbarIcon.LeftClickCommand = new ViewModels.RelayCommand(_ => ToggleWindowVisibility());
-            _taskbarIcon.Visibility = Visibility.Visible;
+
+            // 右键点击弹出原生菜单（基于光标位置，即托盘图标处）
+            _taskbarIcon.RightClickCommand = new ViewModels.RelayCommand(_ => ShowTrayContextMenu());
         }
         catch (Exception ex)
         {
             LoggingService.LogError("初始化系统托盘时出错", ex);
+        }
+    }
+
+    /// <summary>
+    /// 使用 Win32 原生弹出菜单，在鼠标光标位置（即托盘图标处）显示
+    /// </summary>
+    private void ShowTrayContextMenu()
+    {
+        if (!GetCursorPos(out POINT pt)) return;
+
+        var hMenu = CreatePopupMenu();
+        if (hMenu == IntPtr.Zero) return;
+
+        try
+        {
+            AppendMenu(hMenu, MF_STRING, IDM_SHOW_HIDE, "显示 / 隐藏");
+            AppendMenu(hMenu, MF_SEPARATOR, 0, null!);
+            AppendMenu(hMenu, MF_STRING, IDM_EXIT, "退出");
+
+            // 必须调用 SetForegroundWindow，否则菜单不会在点击外部时自动消失
+            SetForegroundWindow(_hwnd);
+
+            // 在光标位置弹出，右对齐 + 底部对齐 + 返回选中项 ID
+            var cmd = TrackPopupMenu(hMenu, TPM_RIGHTALIGN | TPM_BOTTOMALIGN | TPM_RETURNCMD,
+                pt.X, pt.Y, 0, _hwnd, IntPtr.Zero);
+
+            if (cmd == IDM_SHOW_HIDE)
+                ToggleWindowVisibility();
+            else if (cmd == IDM_EXIT)
+                ExitApplication();
+        }
+        finally
+        {
+            DestroyMenu(hMenu);
         }
     }
 
@@ -189,6 +231,12 @@ public sealed partial class MainWindow : Window
         if (uMsg == WM_HOTKEY && wParam.ToInt32() == HOTKEY_ID)
         {
             ToggleWindowVisibility();
+            return IntPtr.Zero;
+        }
+        // 拦截窗口关闭消息，改为隐藏窗口
+        if (uMsg == WM_CLOSE && !_isExiting)
+        {
+            ShowWindow(hWnd, SW_HIDE);
             return IntPtr.Zero;
         }
         return DefSubclassProc(hWnd, uMsg, wParam, lParam);
@@ -220,6 +268,22 @@ public sealed partial class MainWindow : Window
     {
         UnregisterHotkey();
         _taskbarIcon?.Dispose();
+        _taskbarIcon = null;
+    }
+
+    /// <summary>
+    /// 退出应用程序（仅通过托盘右键菜单调用）
+    /// </summary>
+    private void ExitApplication()
+    {
+        _isExiting = true;
+        UnregisterHotkey();
+        _taskbarIcon?.Dispose();
+        _taskbarIcon = null;
+        // 真正关闭窗口
+        var appWindow = AppWindow.GetFromWindowId(Win32Interop.GetWindowIdFromWindow(_hwnd));
+        appWindow.Destroy();
+        Application.Current.Exit();
     }
 
     private void ViewModel_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -275,6 +339,8 @@ public sealed partial class MainWindow : Window
                     FileName = app.Path,
                     UseShellExecute = true
                 });
+                // 启动应用后隐藏主窗口
+                ToggleWindowVisibility();
             }
         }
         catch (Exception ex)
@@ -372,6 +438,13 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private void RootGrid_PointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        // 子控件已处理的事件不触发隐藏
+        if (e.Handled) return;
+        ToggleWindowVisibility();
+    }
+
     private const int SW_HIDE = 0;
     private const int SW_SHOW = 5;
 
@@ -380,6 +453,36 @@ public sealed partial class MainWindow : Window
 
     [DllImport("user32.dll")]
     private static extern bool IsWindowVisible(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out POINT lpPoint);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr CreatePopupMenu();
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool AppendMenu(IntPtr hMenu, uint uFlags, uint uIDNewItem, string lpNewItem);
+
+    [DllImport("user32.dll")]
+    private static extern int TrackPopupMenu(IntPtr hMenu, uint uFlags, int x, int y, int nReserved, IntPtr hWnd, IntPtr prcRect);
+
+    [DllImport("user32.dll")]
+    private static extern bool DestroyMenu(IntPtr hMenu);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT { public int X; public int Y; }
+
+    private const uint MF_STRING = 0x0000;
+    private const uint MF_SEPARATOR = 0x0800;
+    private const uint TPM_RIGHTALIGN = 0x0008;
+    private const uint TPM_BOTTOMALIGN = 0x0020;
+    private const uint TPM_RETURNCMD = 0x0100;
+    private const int WM_USER = 0x0400;
+    private const int IDM_SHOW_HIDE = 1;
+    private const int IDM_EXIT = 2;
 
     private RectInt32 GetWorkAreaRect(AppWindow appWindow)
     {

@@ -78,14 +78,29 @@ if (-not (Test-Path $NsiScript)) {
     Write-Fail "找不到 NSIS 脚本: $NsiScript"
 }
 
+# 带重试的目录删除（应对文件锁）
+function Remove-DirectoryRetry {
+    param([string]$Path, [int]$MaxRetry = 5, [int]$DelaySec = 2)
+    for ($i = 1; $i -le $MaxRetry; $i++) {
+        try {
+            if (Test-Path $Path) { Remove-Item $Path -Recurse -Force -ErrorAction Stop }
+            return
+        } catch {
+            Write-Host "  [!] 删除 $Path 失败 (尝试 $i/$MaxRetry)，${DelaySec}s 后重试..." -ForegroundColor Yellow
+            Start-Sleep -Seconds $DelaySec
+        }
+    }
+    throw "无法删除 $Path，已重试 $MaxRetry 次"
+}
+
 # Step 3: 清理旧产物
 if (-not $SkipClean) {
     Write-Step "清理旧的构建产物..."
-    if (Test-Path $PublishDir) { Remove-Item $PublishDir -Recurse -Force }
-    if (Test-Path $DistDir)    { Remove-Item $DistDir    -Recurse -Force }
+    Remove-DirectoryRetry $PublishDir
+    Remove-DirectoryRetry $DistDir
     # 清理 bin/Release 中可能残留的 self-contained DLLs
     $binRelease = Join-Path $ProjectRoot "bin\Release"
-    if (Test-Path $binRelease) { Remove-Item $binRelease -Recurse -Force }
+    Remove-DirectoryRetry $binRelease
     Write-OK "已清理 publish/, dist/ 和 bin/Release/"
 }
 

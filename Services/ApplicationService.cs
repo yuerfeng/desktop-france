@@ -8,6 +8,7 @@ using System.Security.Cryptography;
 using System.Reflection;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices.ComTypes;
 
 namespace DesktopFrance.Services
 {
@@ -70,6 +71,22 @@ public class ApplicationService
             "Preview",           // 预览版
             "Beta",              // Beta版
             "Alpha",             // Alpha版
+        };
+
+        // 定义需要过滤的第三方附属工具关键词（匹配快捷方式名称或目标文件名）
+        // 仅包含明确属于附属工具的关键词，避免误杀主应用程序
+        private static readonly string[] UtilityKeywords = new[]
+        {
+            "日志",              // 日志查看器（如火绒日志）
+            "Log Viewer",        // 日志查看器
+            "LogViewer",
+            "Updater",           // 更新程序（如 Adobe Updater）
+            "更新",              // 更新程序
+            "Update",            // 更新程序
+            "修复",              // 修复工具
+            "Repair",            // 修复工具
+            "诊断",              // 诊断工具
+            "Diagnostic",        // 诊断工具
         };
 
         /// <summary>
@@ -235,6 +252,14 @@ public class ApplicationService
                     LoggingService.Log($"识别为示例/演示应用并过滤: {fileName} ({app.Path})");
                     return true;
                 }
+                
+                // 检查是否为第三方附属工具（日志、更新、修复、诊断等）
+                if (UtilityKeywords.Any(kw => fileName.Contains(kw, StringComparison.OrdinalIgnoreCase) || 
+                                             appName.Contains(kw, StringComparison.OrdinalIgnoreCase)))
+                {
+                    LoggingService.Log($"识别为附属工具并过滤: {fileName} ({app.Path})");
+                    return true;
+                }
             }
             catch (Exception ex)
             {
@@ -330,29 +355,25 @@ public class ApplicationService
             try
             {
                 LoggingService.Log($"解析快捷方式: {shortcutPath}");
-                // 简化处理：从快捷方式文件名推断目标应用程序
-                // 在完整实现中，应使用Windows API或第三方库来正确解析LNK文件
                 var targetPath = ParseLnkFile(shortcutPath);
-                
-                if (string.IsNullOrEmpty(targetPath))
+
+                // 目标路径必须指向 .exe，否则丢弃
+                if (string.IsNullOrEmpty(targetPath) ||
+                    !targetPath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
                 {
-                    // 尝试常见的目标路径模式
-                    var fileName = Path.GetFileNameWithoutExtension(shortcutPath);
-                    targetPath = FindExecutableByName(fileName);
+                    LoggingService.Log($"快捷方式目标不是exe，丢弃: {shortcutPath} -> {targetPath ?? "空"}");
+                    return null;
                 }
 
-                // 即使找不到确切的目标路径，我们也应该添加快捷方式本身
-                // 因为用户可能希望直接打开快捷方式
                 var appInfo = new ApplicationInfo
                 {
                     Name = Path.GetFileNameWithoutExtension(shortcutPath),
                     DisplayName = Path.GetFileNameWithoutExtension(shortcutPath),
-                    Path = string.IsNullOrEmpty(targetPath) ? shortcutPath : targetPath,
-                    IconPath = shortcutPath // 使用快捷方式作为图标源
+                    Path = targetPath,
+                    IconPath = targetPath
                 };
-                
-                LoggingService.Log($"成功解析快捷方式: {appInfo.Name} - {appInfo.Path}");
 
+                LoggingService.Log($"成功解析快捷方式: {appInfo.Name} - {appInfo.Path}");
                 return appInfo;
             }
             catch (Exception ex)
@@ -362,31 +383,72 @@ public class ApplicationService
             }
         }
 
+        // ============ COM 接口定义：IShellLink ============
+        [ComImport]
+        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [Guid("000214F9-0000-0000-C000-000000000046")]
+        private interface IShellLinkW
+        {
+            void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszFile, int cchMaxPath, IntPtr pfd, uint fFlags);
+            void GetIDList(out IntPtr ppidl);
+            void SetIDList(IntPtr pidl);
+            void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszName, int cchMaxName);
+            void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string pszName);
+            void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszDir, int cchMaxPath);
+            void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string pszDir);
+            void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszArgs, int cchMaxPath);
+            void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string pszArgs);
+            void GetHotkey(out short pwHotkey);
+            void SetHotkey(short wHotkey);
+            void GetShowCmd(out int piShowCmd);
+            void SetShowCmd(int iShowCmd);
+            void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszIconPath, int cchIconPath, out int piIcon);
+            void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string pszIconPath, int iIcon);
+            void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string pszPathRel, uint dwReserved);
+            void Resolve(IntPtr hwnd, uint fFlags);
+            void SetPath([MarshalAs(UnmanagedType.LPWStr)] string pszFile);
+        }
+
+        [ComImport]
+        [ClassInterface(ClassInterfaceType.None)]
+        [Guid("00021401-0000-0000-C000-000000000046")]
+        private class ShellLink { }
+
+        private const uint SLGP_UNCPRIORITY = 0x2;
+
         /// <summary>
-        /// 简化解析LNK文件的方法（在实际应用中应使用适当的库）
+        /// 使用 COM IShellLink 接口解析 LNK 文件，获取目标路径
         /// </summary>
-        /// <param name="lnkFilePath">LNK文件路径</param>
-        /// <returns>目标路径</returns>
         private string? ParseLnkFile(string lnkFilePath)
         {
-            // 这是一个非常简化的实现
-            // 在实际应用中，应该使用适当的库来解析LNK文件
             try
             {
                 LoggingService.Log($"尝试解析LNK文件: {lnkFilePath}");
-                // 尝试读取文件内容并查找可能的exe路径
-                var content = File.ReadAllText(lnkFilePath, Encoding.Unicode);
-                var regex = new Regex(@"[A-Z]:\\.*?\.exe", RegexOptions.IgnoreCase);
-                var matches = regex.Matches(content);
-                
-                // 移除了对WindowsApps目录的特殊处理，接受所有匹配的结果
-                if (matches.Count > 0)
+
+                var shellLink = new ShellLink();
+                try
                 {
-                    LoggingService.Log($"在LNK文件中找到目标路径: {matches[0].Value}");
-                    return matches[0].Value;
+                    var persistFile = (IPersistFile)shellLink;
+                    persistFile.Load(lnkFilePath, 0); // STGM_READ = 0
+
+                    var link = (IShellLinkW)shellLink;
+                    var sb = new StringBuilder(260);
+                    link.GetPath(sb, sb.Capacity, IntPtr.Zero, SLGP_UNCPRIORITY);
+
+                    var targetPath = sb.ToString();
+                    if (!string.IsNullOrEmpty(targetPath))
+                    {
+                        LoggingService.Log($"LNK目标路径: {targetPath}");
+                        return targetPath;
+                    }
                 }
-                
-                LoggingService.Log($"在LNK文件中未找到目标路径");
+                finally
+                {
+                    if (shellLink is IDisposable disposable)
+                        disposable.Dispose();
+                }
+
+                LoggingService.Log($"LNK文件中未找到目标路径");
                 return null;
             }
             catch (Exception ex)

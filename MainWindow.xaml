@@ -3,7 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="using:DesktopFrance.WinUI3"
         xmlns:models="using:DesktopFrance.Models"
-        xmlns:converters="using:DesktopFrance.Converters">
+        xmlns:converters="using:DesktopFrance.Converters"
+        xmlns:tb="using:H.NotifyIcon">
 
     <Grid x:Name="RootGrid">
         <Grid.Resources>
@@ -124,5 +125,10 @@
                    Visibility="Collapsed"
                    HorizontalAlignment="Center" VerticalAlignment="Center"
                    FontSize="18" Foreground="White"/>
+
+        <!-- 托盘图标 -->
+        <tb:TaskbarIcon x:Name="TaskbarIcon"
+                        ToolTipText="桌面"
+                        Visibility="Visible"/>
     </Grid>
 </Window>
