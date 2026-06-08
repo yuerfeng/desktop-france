@@ -339,8 +339,8 @@ public sealed partial class MainWindow : Window
                     FileName = app.Path,
                     UseShellExecute = true
                 });
-                // 启动应用后隐藏主窗口
-                ToggleWindowVisibility();
+                // 启动应用后最小化主窗口（保留任务栏图标）
+                ShowWindow(_hwnd, SW_MINIMIZE);
             }
         }
         catch (Exception ex)
@@ -440,13 +440,14 @@ public sealed partial class MainWindow : Window
 
     private void RootGrid_PointerPressed(object sender, PointerRoutedEventArgs e)
     {
-        // 子控件已处理的事件不触发隐藏
+        // 点击空白处最小化，保留任务栏图标，点击图标可还原
         if (e.Handled) return;
-        ToggleWindowVisibility();
+        ShowWindow(_hwnd, SW_MINIMIZE);
     }
 
     private const int SW_HIDE = 0;
     private const int SW_SHOW = 5;
+    private const int SW_MINIMIZE = 6;
 
     [DllImport("user32.dll")]
     private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
